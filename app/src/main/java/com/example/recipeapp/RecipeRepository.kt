@@ -1,6 +1,7 @@
 package com.example.recipeapp
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -9,6 +10,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.util.UUID
 
 class RecipeRepository {
 
@@ -306,6 +309,27 @@ class RecipeRepository {
 
         _recipes.value = recipes
         _cookBooks.value = cookBooks
+    }
+
+
+    fun saveImageToInternalStorage(context: Context, imageUri: Uri) : String {
+        val fileName = "${UUID.randomUUID()}.jpg"
+
+        val destination = File(context.filesDir, "images")
+
+        if (!destination.exists()) {
+            destination.mkdirs()
+        }
+
+        val imageFile = File(destination, fileName)
+
+        context.contentResolver.openInputStream(imageUri)?.use { input ->
+            imageFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+
+        return fileName
     }
 
     companion object {

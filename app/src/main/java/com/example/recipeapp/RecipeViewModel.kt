@@ -7,9 +7,7 @@ import androidx.annotation.RequiresApi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDateTime
@@ -151,10 +149,20 @@ class RecipeViewModel (
         recipeRepository.updateRecipe(context,updated)
     }
 
-    fun addImage(context: Context, image: Uri){
+    @RequiresApi(Build.VERSION_CODES.O)
+    fun addImage(context: Context, imageUri: Uri){
+        val filename = recipeRepository.saveImageToInternalStorage(context, imageUri)
+            ?: return
 
+        val current = recipe.value ?: return
+        val updated = current.copy(
+            images = (current.images + filename).distinct(),
+            dateChanged = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        )
+
+        // update your existing system
+        recipeRepository.updateRecipe(context,updated)
     }
-
 }
 
 

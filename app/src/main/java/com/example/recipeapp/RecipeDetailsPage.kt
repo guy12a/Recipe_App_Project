@@ -1,6 +1,9 @@
 package com.example.recipeapp
 
+import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +69,7 @@ import coil3.compose.AsyncImage
 import com.example.recipeapp.ui.theme.RecipeAppTheme
 import com.gowtham.ratingbar.RatingBar
 import kotlinx.coroutines.launch
+import java.io.File
 
 //https://github.com/a914-gowtham/compose-ratingbar
 
@@ -106,7 +110,7 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let {
-            viewModel.addImage(context,it)
+            viewModel.addImage(context, it)
         }
     }
 
@@ -128,7 +132,12 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
                         openTopDropDown=false
                     },
                     {
-
+                        imagePickerLauncher.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                        openTopDropDown=false
                     }
                 )
             }
@@ -193,7 +202,10 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
             elevation = CardDefaults.cardElevation(5.dp),
             shape = RoundedCornerShape(10.dp)){
             AsyncImage(
-                model = "file:///android_asset/pictures/"+ recipe.name + ".jpg",
+                //model = "file:///android_asset/pictures/"+ recipe.name + ".jpg",
+                model = recipe.images.firstOrNull()?.let {
+                    File(context.filesDir, "images/$it")
+                },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 placeholder = painterResource(R.drawable.placeholder)

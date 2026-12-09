@@ -58,6 +58,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import java.io.File
 
 /* Add options to:
     Edit cookbook name
@@ -128,7 +129,7 @@ fun CookbookPageLayout(
             }
             items(recipes) { (cardName, recipe) ->
                 RecipeCard(
-                    recipe.name,
+                    recipe,
                     cardName,
                     {
                         navController.navigate(
@@ -153,7 +154,7 @@ fun CookbookPageLayout(
                 }
             }
             items(recipes) { (cardName, recipe) ->
-                RecipeCard(recipe.name,
+                RecipeCard(recipe,
                     cardName,
                     {navController.navigate(
                         RecipePageNav(recipe.id,name)
@@ -163,7 +164,7 @@ fun CookbookPageLayout(
         //all recipes book
         else{
             items(recipes) { (cardName, recipe) ->
-                RecipeCard(recipe.name,
+                RecipeCard(recipe,
                     cardName,
                     {navController.navigate(
                         RecipePageNav(recipe.id,name)
@@ -359,9 +360,13 @@ fun AddRecipeOrBookCard(bookName : String?, onClick: () -> Unit, buttonDesc : St
 //Image + Recipe Name for the cookbook page
 //Or image + cookbook name for the all books page
 @Composable
-fun RecipeCard (recipeName: String,
+fun RecipeCard (recipe: AppRecipe,
                 cardTxt : String,
-                onClick: () -> Unit){
+                onClick: () -> Unit
+){
+    val context = LocalContext.current
+    val name = recipe.name
+
     Column(
         modifier = Modifier
             .clickable { onClick() },
@@ -373,7 +378,9 @@ fun RecipeCard (recipeName: String,
             elevation = CardDefaults.cardElevation(5.dp),
             shape = RoundedCornerShape(15.dp)) {
             AsyncImage(
-                model = "file:///android_asset/pictures/$recipeName.jpg",
+                model = recipe.images.firstOrNull()?.let {
+                    File(context.filesDir, "images/$it")
+                },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 placeholder = painterResource(R.drawable.placeholder)
@@ -382,6 +389,10 @@ fun RecipeCard (recipeName: String,
         Text(cardTxt,Modifier.padding(2.dp),style = StyleUtils.cardText, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/*
+
+*/
 
 //========================== General ==========================
 
