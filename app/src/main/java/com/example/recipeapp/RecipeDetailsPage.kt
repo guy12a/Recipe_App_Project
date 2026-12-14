@@ -1,5 +1,10 @@
 package com.example.recipeapp
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +69,7 @@ import coil3.compose.AsyncImage
 import com.example.recipeapp.ui.theme.RecipeAppTheme
 import com.gowtham.ratingbar.RatingBar
 import kotlinx.coroutines.launch
+import java.io.File
 
 //https://github.com/a914-gowtham/compose-ratingbar
 
@@ -76,6 +82,8 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
                      from:String,
                      setTopBarActions: (@Composable RowScope.() -> Unit) -> Unit
 ) {
+    val context = LocalContext.current
+
     //creates a viewmodel, that works as a safe
     val viewModel: RecipeViewModel = viewModel(
         factory = RecipeViewModelFactory(recipeRepository, originalRecipe.id)
@@ -97,6 +105,16 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
     val editBooksSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true) { newValue ->
         newValue != SheetValue.Hidden
     }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let {
+            viewModel.addImage(context, it)
+        }
+    }
+
+    //controls the top bar actions
     LaunchedEffect(originalRecipe.id) {
         setTopBarActions({
             IconButton(onClick = { openNameSheet=true }) {
@@ -112,17 +130,29 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
                     {
                         openEditBooksSheet=true
                         openTopDropDown=false
-                    })
+                    },
+                    {
+                        imagePickerLauncher.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                        openTopDropDown=false
+                    }
+                )
             }
-
         })
     }
-
-    val context = LocalContext.current
-
+    
     //controls the adding of tags using bottom sheet
     var openTagSheet by remember { mutableStateOf (false) }
     val tagSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, { newValue ->
+        newValue != SheetValue.Hidden
+    })
+
+    //controls the editing of tags using bottom sheet
+    var editTag by remember { mutableStateOf<String?>(null) }
+    val editTagSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, { newValue ->
         newValue != SheetValue.Hidden
     })
 
@@ -163,7 +193,9 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
                     onOpen = { openTagBox = tag },
                     onDismiss = { openTagBox = null },
                     onTagRemoved = {t -> openTagBox = null
-                        viewModel.removeTag(context,t)})
+                        viewModel.removeTag(context,t)},
+                    onTagEdit = {t -> openTagBox = null
+                        editTag = t})
             }
             Card(shape = RoundedCornerShape(15.dp), modifier = Modifier.clickable(onClick = {openTagSheet = true})){
                 Text("+ Add Tag",Modifier.padding(9.dp,4.dp),fontSize = 18.sp)
@@ -178,7 +210,10 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
             elevation = CardDefaults.cardElevation(5.dp),
             shape = RoundedCornerShape(10.dp)){
             AsyncImage(
-                model = "file:///android_asset/pictures/"+ recipe.name + ".jpg",
+                //model = "file:///android_asset/pictures/"+ recipe.name + ".jpg",
+                model = recipe.images.firstOrNull()?.let {
+                    File(context.filesDir, "images/$it")
+                },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 placeholder = painterResource(R.drawable.placeholder)
@@ -191,15 +226,23 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
         }
 
         if(recipe.stages.isEmpty()){
-            StageCard(RecipeStage(""),true,{editStage=it},{})
+            StageCard(RecipeStage(""),true,onStageEdited={editStage=it},onStageRemove={})
         }
         else {
-            var onlyStage = false
-            if(recipe.stages.size==1) onlyStage=true
+            val onlyStage = recipe.stages.size == 1
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for(stage in recipe.stages){
-                    StageCard(stage,onlyStage,{editStage=it},{removedStage=it})
+                for((index, stage) in recipe.stages.withIndex()){
+                    StageCard(
+                        stage = stage,
+                        onlyStage = onlyStage,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < recipe.stages.size - 1,
+                        onStageEdited = {editStage=it},
+                        onStageRemove = {removedStage=it},
+                        onMoveUp = { viewModel.moveStageUp(context, index) },
+                        onMoveDown = { viewModel.moveStageDown(context, index) }
+                    )
                 }
                 AddStageButtonCard({viewModel.addStage(context)})
             }
@@ -227,6 +270,20 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
                     {tag->viewModel.addTag(context,tag.lowercase())},
                     {t -> viewModel.removeTag(context,t)},
                     {openTagSheet=false})
+            }
+        }
+
+        //opening a tag-editing sheet
+        if(editTag != null){
+            ModalBottomSheet(
+                onDismissRequest = { editTag = null },
+                sheetState = editTagSheetState
+            ){
+                EditTagBottomSheet(
+                    tag = editTag!!,
+                    onTagEdited = { oldTag, newTag -> viewModel.editTag(context, oldTag, newTag.lowercase()) },
+                    onDismiss = { editTag = null }
+                )
             }
         }
 
@@ -380,7 +437,8 @@ fun EditCookbooksSheet(
 fun TopBarDropDown(
     isExpanded: Boolean,
     onDismiss: () -> Unit,
-    onEditCookbooks: () -> Unit
+    onEditCookbooks: () -> Unit,
+    onAddImage: () -> Unit
 ){
     DropdownMenu(
         expanded = isExpanded,
@@ -394,13 +452,27 @@ fun TopBarDropDown(
             text = { Text("Add or Remove to Cookbooks") },
             onClick = { onEditCookbooks() }
         )
+        DropdownMenuItem(
+            text = { Text("Add Image") },
+            onClick = { onAddImage() }
+        )
     }
 }
 
 //========================== Stages ==========================
 
+//Wraps a stage as a card. If card is expanded - calls ExpandedStageContent, if not, presents only a line
 @Composable
-fun StageCard(stage: RecipeStage, onlyStage: Boolean, onStageEdited: (updatedStage: RecipeStage) -> Unit,onStageRemove: (removedStage: RecipeStage) -> Unit){
+fun StageCard(
+    stage: RecipeStage,
+    onlyStage: Boolean,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onStageEdited: (updatedStage: RecipeStage) -> Unit,
+    onStageRemove: (removedStage: RecipeStage) -> Unit,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {}
+){
     //controls if the cards are expanded by default or not
     var expanded by remember { mutableStateOf (false) }
     Card(Modifier
@@ -411,11 +483,29 @@ fun StageCard(stage: RecipeStage, onlyStage: Boolean, onStageEdited: (updatedSta
     {
         //if only stage - expanded by default
         if(onlyStage){
-            ExpandedStageContent(stage,true,onStageEdited,onStageRemove)
+            ExpandedStageContent(
+                stage = stage,
+                onlyStage = true,
+                canMoveUp = canMoveUp,
+                canMoveDown = canMoveDown,
+                onStageEdited = onStageEdited,
+                onStageRemove = onStageRemove,
+                onMoveUp = onMoveUp,
+                onMoveDown = onMoveDown
+            )
         }
         //if more than one stage, can be expanded
         else if(expanded){
-            ExpandedStageContent(stage,false,onStageEdited,onStageRemove)
+            ExpandedStageContent(
+                stage = stage,
+                onlyStage = false,
+                canMoveUp = canMoveUp,
+                canMoveDown = canMoveDown,
+                onStageEdited = onStageEdited,
+                onStageRemove = onStageRemove,
+                onMoveUp = onMoveUp,
+                onMoveDown = onMoveDown
+            )
         }
         //more than one stage, not expanded
         else{
@@ -423,6 +513,16 @@ fun StageCard(stage: RecipeStage, onlyStage: Boolean, onStageEdited: (updatedSta
                 .fillMaxWidth()
                 .padding(vertical = 5.dp, horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stage.title, modifier=Modifier.weight(1f),style = StyleUtils.smallTitle)
+                if (canMoveUp) {
+                    IconButton(onClick = onMoveUp) {
+                        Icon(painter = painterResource(R.drawable.outline_arrow_upward_24), contentDescription = "Move Up")
+                    }
+                }
+                if (canMoveDown) {
+                    IconButton(onClick = onMoveDown) {
+                        Icon(painter = painterResource(R.drawable.outline_arrow_downward_24), contentDescription = "Move Down")
+                    }
+                }
                 Icon(painter = painterResource(R.drawable.outline_arrow_drop_down_24), contentDescription = "expand")
             }
 
@@ -430,15 +530,35 @@ fun StageCard(stage: RecipeStage, onlyStage: Boolean, onStageEdited: (updatedSta
     }
 }
 
+//A stage that shows its full info - ingredients and instructions. Is called from StageCard
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExpandedStageContent(stage: RecipeStage, onlyStage: Boolean,onStageEdited: (updatedStage: RecipeStage) -> Unit, onStageRemove: (removedStage: RecipeStage) -> Unit){
+fun ExpandedStageContent(
+    stage: RecipeStage,
+    onlyStage: Boolean,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onStageEdited: (updatedStage: RecipeStage) -> Unit,
+    onStageRemove: (removedStage: RecipeStage) -> Unit,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {}
+){
     Column(Modifier
         .fillMaxWidth()
         .padding(10.dp)) {
         if(!onlyStage){
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stage.title, modifier=Modifier.weight(1f),style = StyleUtils.smallTitle)
+                if (canMoveUp) {
+                    IconButton(onClick = onMoveUp) {
+                        Icon(painter = painterResource(R.drawable.outline_arrow_upward_24), contentDescription = "Move Up")
+                    }
+                }
+                if (canMoveDown) {
+                    IconButton(onClick = onMoveDown) {
+                        Icon(painter = painterResource(R.drawable.outline_arrow_downward_24), contentDescription = "Move Down")
+                    }
+                }
                 IconButton(onClick = {onStageRemove(stage)}) {
                     Icon(painter = painterResource(R.drawable.outline_delete_24), contentDescription = "Remove Stage")
                 }
@@ -582,9 +702,52 @@ fun StageRemoveAlert(
 //======================= Tags Editing =======================
 
 @Composable
+fun EditTagBottomSheet(
+    tag: String,
+    onTagEdited: (oldTag: String, newTag: String) -> Unit,
+    onDismiss: () -> Unit
+){
+    val tagField = rememberTextFieldState(initialText = tag)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(10.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(5.dp))
+    {
+        Row {
+            Text("Edit Tag", modifier=Modifier.weight(1f),style = StyleUtils.bigTitle)
+            Button(onClick = {
+                val newTag = tagField.text.toString().trim()
+                if (newTag.isNotEmpty()) {
+                    onTagEdited(tag, newTag)
+                }
+                onDismiss()
+            })
+            {
+                Text("Save")
+            }
+            Button(onClick = {onDismiss()}) {
+                Text("Cancel")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text("Editing the Tag will edit it across all other recipes",modifier = Modifier, style = StyleUtils.regularText)
+        OutlinedTextField(
+            state = tagField,
+            placeholder = { Text("Insert Tag Name") },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
 fun TagAndMenu(tag: String,
                isExpanded: Boolean,
                onTagRemoved: (String) -> Unit,
+               onTagEdit: (String) -> Unit,
                onOpen: () -> Unit,
                onDismiss: () -> Unit,)
 {
@@ -610,6 +773,16 @@ fun TagAndMenu(tag: String,
                     )
                 },
                 onClick = { onTagRemoved(tag) }
+            )
+            DropdownMenuItem(
+                text = { Text("Edit Tag")},
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.baseline_edit_24),
+                        contentDescription = "edit"
+                    )
+                },
+                onClick = { onTagEdit(tag) }
             )
         }
     }

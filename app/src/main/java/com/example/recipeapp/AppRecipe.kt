@@ -20,7 +20,7 @@ and also to write new ones to storage.
 @Serializable
 data class AppRecipe constructor(
     var name: String,
-    var image: List<String> = emptyList(),
+    var images: List<String> = emptyList(),
 
     var datePublished: String? = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
     var dateChanged: String? = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
@@ -120,6 +120,51 @@ fun loadAppRecipes(context: Context): List<AppRecipe> {
     }
 
     return recipes
+}
+
+fun saveAssetImageToInternalStorage(context: Context, assetName: String) : String? {
+    val cleanName = if (assetName.endsWith(".jpg", ignoreCase = true) || assetName.endsWith(".png", ignoreCase = true)) {
+        assetName
+    } else {
+        "$assetName.jpg"
+    }
+
+    val assetPath = if (cleanName.startsWith("pictures/")) cleanName else "pictures/$cleanName"
+
+    return try {
+        val fileName = "${UUID.randomUUID()}.jpg"
+
+        val destination = File(context.filesDir, "images")
+
+        if (!destination.exists()) {
+            destination.mkdirs()
+        }
+
+        val imageFile = File(destination, fileName)
+
+        context.assets.open(assetPath).use { input ->
+            imageFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+
+        fileName
+    } catch (_: Exception) {
+        null
+    }
+}
+
+fun addImageFromAssets(context: Context,recipe: AppRecipe){
+    val hasValidLocalImage = recipe.images.any { imageName ->
+        File(context.filesDir, "images/$imageName").exists()
+    }
+
+    if (!hasValidLocalImage) {
+        val imageName = saveAssetImageToInternalStorage(context, recipe.name)
+        if (imageName != null) {
+            recipe.images = listOf(imageName)
+        }
+    }
 }
 
 

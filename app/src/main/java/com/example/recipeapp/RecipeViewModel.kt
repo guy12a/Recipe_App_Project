@@ -1,14 +1,13 @@
 package com.example.recipeapp
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDateTime
@@ -51,6 +50,11 @@ class RecipeViewModel (
 
         // update your existing system
         recipeRepository.updateRecipe(context,updated)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    fun editTag(context: Context, oldTag: String, newTag: String) {
+        recipeRepository.renameTag(context, oldTag, newTag)
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
@@ -103,6 +107,40 @@ class RecipeViewModel (
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
+    fun moveStageUp(context: Context, index: Int) {
+        val current = recipe.value ?: return
+        if (index <= 0 || index >= current.stages.size) return
+        val newStages = current.stages.toMutableList()
+        val temp = newStages[index]
+        newStages[index] = newStages[index - 1]
+        newStages[index - 1] = temp
+
+        val updated = current.copy(
+            stages = newStages,
+            dateChanged = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        )
+
+        recipeRepository.updateRecipe(context, updated)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    fun moveStageDown(context: Context, index: Int) {
+        val current = recipe.value ?: return
+        if (index < 0 || index >= current.stages.size - 1) return
+        val newStages = current.stages.toMutableList()
+        val temp = newStages[index]
+        newStages[index] = newStages[index + 1]
+        newStages[index + 1] = temp
+
+        val updated = current.copy(
+            stages = newStages,
+            dateChanged = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        )
+
+        recipeRepository.updateRecipe(context, updated)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
     fun editRating(context: Context, updatedRating: Float) {
         val current = recipe.value ?: return
         val updated = current.copy(
@@ -150,6 +188,20 @@ class RecipeViewModel (
         recipeRepository.updateRecipe(context,updated)
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
+    fun addImage(context: Context, imageUri: Uri){
+        val filename = recipeRepository.saveImageToInternalStorage(context, imageUri)
+            ?: return
+
+        val current = recipe.value ?: return
+        val updated = current.copy(
+            images = (current.images + filename).distinct(),
+            dateChanged = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        )
+
+        // update your existing system
+        recipeRepository.updateRecipe(context,updated)
+    }
 }
 
 
