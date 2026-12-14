@@ -1,8 +1,12 @@
 package com.example.recipeapp
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,14 +30,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
@@ -47,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -57,7 +68,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import androidx.navigation.compose.rememberNavController
 import coil3.compose.AsyncImage
+import com.example.recipeapp.ui.theme.RecipeAppTheme
 import java.io.File
 
 /* Add options to:
@@ -175,19 +188,28 @@ fun CookbookPageLayout(
 
     if(openAddRecipeDialog && name!=null){
         CreateRecipeOrBookDialog(
-            name,
-            { newRecipeName -> navController.navigate(
+            bookName = name,
+            onCreate = { newRecipeName -> navController.navigate(
                 RecipePageNav(recipeRepository.createNewRecipe(context,name,newRecipeName),name)) },
-            {openAddRecipeDialog=false})
+            onDismiss = {openAddRecipeDialog=false},
+            onImportUmami = { jsonString ->
+                val recipeId = recipeRepository.addUmamiRecipe(context, name, jsonString)
+                if (recipeId != null) {
+                    navController.navigate(RecipePageNav(recipeId, name))
+                } else {
+                    Toast.makeText(context, "Failed to parse Umami JSON recipe", Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
     }
 
     if(openAddBookDialog){
         CreateRecipeOrBookDialog(
-            null,
-            {newBookName ->
+            bookName = null,
+            onCreate = {newBookName ->
                 recipeRepository.createNewBook(newBookName)
                 navController.navigate(CookbookPageNav(newBookName)) },
-            {openAddBookDialog=false}
+            onDismiss = {openAddBookDialog=false}
         )
     }
 
@@ -207,38 +229,69 @@ fun CookbookPageLayout(
 fun CreateRecipeOrBookDialog(
     bookName: String?,
     onCreate: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onImportUmami: ((String) -> Unit)? = null
 ){
+    val context = LocalContext.current
     val textFieldState = rememberTextFieldState()
     val textFieldInput = textFieldState.text.toString()
 
-    var text1 = "Create a New Recipe"
-    var text2 = "Enter the new recipe's name"
-    var text3 = "Create Recipe"
+    val isCreatingBook = (bookName == null)
+    var text1 = if (isCreatingBook) "Create a Cookbook" else "Create a New Recipe"
+    var text2 = if (isCreatingBook) "Enter the new cookbook's name" else "Enter the new recipe's name"
+    var text3 = if (isCreatingBook) "Create Cookbook" else "Create Recipe"
 
-    if(bookName == null){
-        text1 = "Create a Cookbook"
-        text2 = "Enter the new cookbook's name"
-        text3 = "Create Cookbook"
+    /*
+    var sampleMenuExpanded by remember { mutableStateOf(false) }
+    val sampleFiles = remember {
+        try {
+            context.assets.list("umami_recipes")?.toList()?.sorted() ?: emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+     */
+
+    //launches the file picker for the Umami json
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let {
+            try {
+                val jsonString = context.contentResolver.openInputStream(it)
+                    ?.bufferedReader()
+                    ?.use { reader -> reader.readText() }
+                if (!jsonString.isNullOrEmpty()) {
+                    onDismiss()
+                    onImportUmami?.invoke(jsonString)
+                } else {
+                    Toast.makeText(context, "Selected file is empty", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Error reading JSON file", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
+    //Dialog Showing the add recipe/book
     Dialog(onDismissRequest = { onDismiss() }) {
         Card(
             shape = RoundedCornerShape(16.dp),
         ) {
             Column(
-                Modifier.padding(10.dp)
+                Modifier.padding(10.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row() {
-                    Text(text1, modifier=Modifier.weight(1f),style = StyleUtils.smallTitle)
 
-                    Button(onClick = {onDismiss()}) {
-                        Text("Cancel")
-                    }
+                //Title and cancel button
+                Row(verticalAlignment = Alignment.CenterVertically)
+                {
+                    Text(text1, modifier=Modifier.weight(1f),style = StyleUtils.smallTitle)
+                    Button(onClick = {onDismiss()}) { Text("Cancel") }
                 }
 
-
-                Spacer(modifier = Modifier.height(10.dp))
+                //Input text
+                Spacer(modifier = Modifier.height(2.dp))
                 OutlinedTextField(
                     state = textFieldState,
                     lineLimits = TextFieldLineLimits.SingleLine,
@@ -246,13 +299,78 @@ fun CreateRecipeOrBookDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                //Save the recipe or book button
                 Button(
                     onClick = {
-                        onDismiss()
-                        onCreate(textFieldInput) },
-                    modifier = Modifier.fillMaxWidth()) {
+                        if (textFieldInput.isNotBlank()) {
+                            onDismiss()
+                            onCreate(textFieldInput)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = textFieldInput.isNotBlank()
+                ) {
                     Text(text3)
+                }
+
+                //If creating a recipe - option to pick Umami json file
+                if (!isCreatingBook && onImportUmami != null) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text("Or Add from Umami JSON File", style = MaterialTheme.typography.titleMedium)
+
+                    OutlinedButton(
+                        onClick = { filePickerLauncher.launch("*/*") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Select JSON File from Storage")
+                    }
+
+                    /*
+                    if (sampleFiles.isNotEmpty()) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { sampleMenuExpanded = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Select Sample Umami Recipe",
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    painter = painterResource(R.drawable.outline_arrow_drop_down_24),
+                                    contentDescription = "Dropdown"
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = sampleMenuExpanded,
+                                onDismissRequest = { sampleMenuExpanded = false },
+                                modifier = Modifier.height(250.dp)
+                            ) {
+                                sampleFiles.forEach { fileName ->
+                                    val displayName = fileName.removeSuffix(".json")
+                                    DropdownMenuItem(
+                                        text = { Text(displayName) },
+                                        onClick = {
+                                            sampleMenuExpanded = false
+                                            try {
+                                                val jsonString = context.assets
+                                                    .open("umami_recipes/$fileName")
+                                                    .bufferedReader()
+                                                    .use { it.readText() }
+                                                onDismiss()
+                                                onImportUmami.invoke(jsonString)
+                                            } catch (e: Exception) {
+                                                Toast.makeText(context, "Error loading sample recipe", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                     */
                 }
             }
         }
@@ -390,10 +508,6 @@ fun RecipeCard (recipe: AppRecipe,
     }
 }
 
-/*
-
-*/
-
 //========================== General ==========================
 
 //Main entry point to cookbook or homepage
@@ -422,9 +536,9 @@ fun CookBookPagePreview() {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
 
     //CreateRecipeDialog({},{})
-    BulkAddTagSheet(listOf("Chocolate","Chicken"),{},{})
+    //BulkAddTagSheet(listOf("Chocolate","Chicken"),{},{})
 
-    /*
+
     RecipeAppTheme {
         Scaffold(
             modifier = Modifier
@@ -452,15 +566,15 @@ fun CookBookPagePreview() {
             }
         ) { innerPadding ->
             var list = mutableListOf<Pair<String, AppRecipe>>()
-            list.add("Sweets" to SearchUtils.exampleRec())
-            list.add("Sweet" to SearchUtils.exampleRec())
-            list.add("Swes" to SearchUtils.exampleRec())
-            CookbookPageLayout(SearchUtils(), list,"Hey", Modifier.padding(innerPadding), navController = rememberNavController())
+            list.add("Sweets" to RecipeRepository.exampleRec())
+            list.add("Sweet" to RecipeRepository.exampleRec())
+            list.add("Swes" to RecipeRepository.exampleRec())
+            CookbookPageLayout(RecipeRepository(), list,"Hey", Modifier.padding(innerPadding), navController = rememberNavController(), {})
 
             //RecipePageLayout(SearchUtils.exampleRec(),Modifier.padding(innerPadding),navController = rememberNavController(),"Back")
         }
     }
-    */
+
 
 }
 

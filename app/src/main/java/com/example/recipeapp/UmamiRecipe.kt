@@ -154,7 +154,7 @@ private fun formatRecipeBooks (tags: List<String>): List<String>{
             books.add("Breads & Baked")
         if((tag == "basic ingredients") && !books.contains("Ingredients & Basics"))
             books.add("Ingredients & Basics")
-        if((tag == "pasta" || tag == "soup") && !books.contains("Cooking & Soups"))
+        if((tag == "soup") && !books.contains("Cooking & Soups"))
             books.add("Cooking & Soups")
         if((tag == "meat" || tag == "chicken" || tag == "beef") && !books.contains("Meat & Lunch"))
             books.add("Meat & Lunch")

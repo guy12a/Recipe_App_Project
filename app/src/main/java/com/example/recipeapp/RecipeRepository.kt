@@ -7,10 +7,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 
 class RecipeRepository {
@@ -183,6 +189,110 @@ class RecipeRepository {
 
     //========================== Updating SearchUtils ==========================
 
+    fun addUmamiRecipe(context: Context, cookBook: String, jsonString: String): String? {
+        return try {
+            val json = Json { ignoreUnknownKeys = true }
+            val umamiRecipe = json.decodeFromString<UmamiRecipe>(jsonString)
+            val appRecipe = umamiToApp(umamiRecipe)
+
+            val books = appRecipe.cookbooks.toMutableList()
+            if (cookBook != allRecipesName && cookBook != toSortName && !books.contains(cookBook)) {
+                books.add(cookBook)
+            }
+            appRecipe.cookbooks = books
+
+            addImageFromAssets(context, appRecipe)
+
+            val recipes = _recipes.value.toMutableMap()
+            val cookBooksMap = _cookBooks.value
+                .mapValues { it.value.toMutableList() }
+                .toMutableMap()
+            val tagsToRecipesMap = _tagsToRecipes.value
+                .mapValues { it.value.toMutableList() }
+                .toMutableMap()
+
+            recipes[appRecipe.id] = appRecipe
+
+            if (appRecipe.cookbooks.isEmpty()) {
+                cookBooksMap.getOrPut(toSortName) { mutableListOf() }.add(appRecipe.id)
+            }
+            for (b in appRecipe.cookbooks) {
+                val list = cookBooksMap.getOrPut(b) { mutableListOf() }
+                if (!list.contains(appRecipe.id)) {
+                    list.add(appRecipe.id)
+                }
+            }
+            for (t in appRecipe.tags) {
+                val list = tagsToRecipesMap.getOrPut(t) { mutableListOf() }
+                if (!list.contains(appRecipe.id)) {
+                    list.add(appRecipe.id)
+                }
+            }
+
+            _recipes.value = recipes
+            _cookBooks.value = cookBooksMap
+            _tagsToRecipes.value = tagsToRecipesMap
+
+            saveRecipe(context, appRecipe)
+
+            val remoteUrl = umamiRecipe.image.firstOrNull {
+                it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+            }
+            if (remoteUrl != null) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    val downloadedFileName = downloadImageFromUrl(context, remoteUrl)
+                    if (downloadedFileName != null) {
+                        val currentRecipe = _recipes.value[appRecipe.id]
+                        if (currentRecipe != null) {
+                            val updatedRecipe = currentRecipe.copy(images = listOf(downloadedFileName))
+                            updateRecipe(context, updatedRecipe)
+                        }
+                    }
+                }
+            }
+
+            appRecipe.id
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    fun downloadImageFromUrl(context: Context, urlString: String): String? {
+        return try {
+            val url = URL(urlString)
+            val connection = url.openConnection() as HttpURLConnection
+            connection.connectTimeout = 5000
+            connection.readTimeout = 5000
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+            connection.connect()
+
+            if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                val fileName = "${UUID.randomUUID()}.jpg"
+                val destination = File(context.filesDir, "images")
+                if (!destination.exists()) {
+                    destination.mkdirs()
+                }
+                val imageFile = File(destination, fileName)
+
+                connection.inputStream.use { input ->
+                    imageFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                fileName
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    //========================== Handling Umami ==========================
+
     //rewrite and update a recipe in searchutils based off a copy
     //and rewrite to disk
     fun updateRecipe(context: Context,recipe: AppRecipe){
@@ -250,6 +360,7 @@ class RecipeRepository {
         saveRecipe(context,recipe)
     }
 
+    //Changes a tag name and updates all recipes with the tag
     fun renameTag(context: Context, oldTag: String, newTag: String) {
         if (oldTag == newTag || newTag.isBlank()) return
 
@@ -343,7 +454,6 @@ class RecipeRepository {
         _recipes.value = recipes
         _cookBooks.value = cookBooks
     }
-
 
     fun saveImageToInternalStorage(context: Context, imageUri: Uri) : String {
         val fileName = "${UUID.randomUUID()}.jpg"
