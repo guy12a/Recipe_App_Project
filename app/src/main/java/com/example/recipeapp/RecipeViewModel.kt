@@ -53,6 +53,11 @@ class RecipeViewModel (
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
+    fun editTag(context: Context, oldTag: String, newTag: String) {
+        recipeRepository.renameTag(context, oldTag, newTag)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
     fun editStage(context: Context, updatedStage: RecipeStage) {
         val current = recipe.value ?: return
 
@@ -99,6 +104,40 @@ class RecipeViewModel (
 
         // update your existing system
         recipeRepository.updateRecipe(context,updated)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    fun moveStageUp(context: Context, index: Int) {
+        val current = recipe.value ?: return
+        if (index <= 0 || index >= current.stages.size) return
+        val newStages = current.stages.toMutableList()
+        val temp = newStages[index]
+        newStages[index] = newStages[index - 1]
+        newStages[index - 1] = temp
+
+        val updated = current.copy(
+            stages = newStages,
+            dateChanged = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        )
+
+        recipeRepository.updateRecipe(context, updated)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    fun moveStageDown(context: Context, index: Int) {
+        val current = recipe.value ?: return
+        if (index < 0 || index >= current.stages.size - 1) return
+        val newStages = current.stages.toMutableList()
+        val temp = newStages[index]
+        newStages[index] = newStages[index + 1]
+        newStages[index + 1] = temp
+
+        val updated = current.copy(
+            stages = newStages,
+            dateChanged = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        )
+
+        recipeRepository.updateRecipe(context, updated)
     }
 
     @RequiresApi(Build.VERSION_CODES.O)

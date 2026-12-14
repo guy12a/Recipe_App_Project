@@ -250,6 +250,39 @@ class RecipeRepository {
         saveRecipe(context,recipe)
     }
 
+    fun renameTag(context: Context, oldTag: String, newTag: String) {
+        if (oldTag == newTag || newTag.isBlank()) return
+
+        val recipes = _recipes.value.toMutableMap()
+        val tagsToRecipes = _tagsToRecipes.value
+            .mapValues { it.value.toMutableList() }
+            .toMutableMap()
+
+        // Remove oldTag entry from tagsToRecipes map
+        val recipeIds = tagsToRecipes.remove(oldTag) ?: emptyList()
+        val affectedRecipeIds = (recipeIds + recipes.filter { (_, rec) -> rec.tags.any { it.equals(oldTag, ignoreCase = true) } }.keys).toSet()
+
+        for (recipeId in affectedRecipeIds) {
+            val recipe = recipes[recipeId] ?: continue
+            val updatedTags = recipe.tags.map { if (it.equals(oldTag, ignoreCase = true)) newTag else it }.distinct()
+            val updatedRecipe = recipe.copy(tags = updatedTags)
+
+            recipes[recipeId] = updatedRecipe
+            saveRecipe(context, updatedRecipe)
+        }
+
+        // Update tagsToRecipes map for newTag
+        val newTagList = tagsToRecipes.getOrPut(newTag) { mutableListOf() }
+        for (recipeId in affectedRecipeIds) {
+            if (!newTagList.contains(recipeId)) {
+                newTagList.add(recipeId)
+            }
+        }
+
+        _recipes.value = recipes
+        _tagsToRecipes.value = tagsToRecipes
+    }
+
     fun createNewRecipe(context: Context, cookBook: String, newName: String) : String {
         val recipes = _recipes.value.toMutableMap()
         val cookBooks = _cookBooks.value
