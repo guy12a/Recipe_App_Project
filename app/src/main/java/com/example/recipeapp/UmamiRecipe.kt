@@ -148,7 +148,7 @@ private fun formatTags(description: String?) : List<String>{
 private fun formatRecipeBooks (tags: List<String>): List<String>{
     val books = mutableListOf<String>()
     for(tag in tags){
-        if((tag == "dessert" || tag == "cookies" || tag == "tart") && !books.contains("Sweets & Desserts"))
+        if((tag == "dessert" || tag == "cookies" || tag == "tart" || tag == "pastry") && !books.contains("Sweets & Desserts"))
             books.add("Sweets & Desserts")
         if((tag == "pizza" || tag == "bread") && !books.contains("Breads & Baked"))
             books.add("Breads & Baked")

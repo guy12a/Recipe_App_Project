@@ -101,9 +101,12 @@ class RecipeRepository {
             }
         }
         else if(cookBooks.value.containsKey(bookName)){
-            for(recId in cookBooks.value.getValue(bookName)) {
-                val rec = recipes.value.getValue(recId)
-                recipesInBook.add(rec.name to rec)
+            val recIds = cookBooks.value[bookName] ?: emptyList()
+            for(recId in recIds) {
+                val rec = recipes.value[recId]
+                if (rec != null) {
+                    recipesInBook.add(rec.name to rec)
+                }
             }
         }
         return recipesInBook
@@ -116,17 +119,22 @@ class RecipeRepository {
         var flag = false
 
         for(book in cookBooks.value.keys){
-            if(cookBooks.value.getValue(book).isEmpty())
+            val recIds = cookBooks.value[book] ?: emptyList()
+            val firstRec = recIds.firstNotNullOfOrNull { recipes.value[it] }
+            if(firstRec == null) {
                 list.add(book to exampleRec())
-            else{
-                list.add(book to recipes.value.getValue(cookBooks.value.getValue(book).first()))
+            } else {
+                list.add(book to firstRec)
                 if(!flag){
                     flag = true
-                    list.add(allRecipesName to recipes.value.getValue(cookBooks.value.getValue(book).first()))
+                    list.add(allRecipesName to firstRec)
                 }
             }
         }
-        if(!recipes.value.entries.toList().isEmpty() && !flag) list.add (allRecipesName to recipes.value.entries.toList().first().value)
+        if(!flag) {
+            val firstAny = recipes.value.values.firstOrNull() ?: exampleRec()
+            list.add(allRecipesName to firstAny)
+        }
         return list
     }
 
@@ -187,7 +195,7 @@ class RecipeRepository {
         return getTags().filter {tag -> tag !in recipe.tags}
     }
 
-    //========================== Updating SearchUtils ==========================
+    //========================== Handling Umami ==========================
 
     fun addUmamiRecipe(context: Context, cookBook: String, jsonString: String): String? {
         return try {
@@ -291,7 +299,7 @@ class RecipeRepository {
         }
     }
 
-    //========================== Handling Umami ==========================
+    //========================== Updating SearchUtils ==========================
 
     //rewrite and update a recipe in searchutils based off a copy
     //and rewrite to disk
@@ -360,6 +368,33 @@ class RecipeRepository {
         saveRecipe(context,recipe)
     }
 
+    fun deleteRecipe(context: Context, recipeId: String) {
+        val recipes = _recipes.value.toMutableMap()
+        val cookBooks = _cookBooks.value
+            .mapValues { it.value.toMutableList() }
+            .toMutableMap()
+        val tagsToRecipes = _tagsToRecipes.value
+            .mapValues { it.value.toMutableList() }
+            .toMutableMap()
+
+        recipes.remove(recipeId)
+
+        for ((_, bookRecipes) in cookBooks) {
+            bookRecipes.remove(recipeId)
+        }
+
+        for ((_, tagRecipes) in tagsToRecipes) {
+            tagRecipes.remove(recipeId)
+        }
+        tagsToRecipes.entries.removeIf { it.value.isEmpty() }
+
+        _recipes.value = recipes
+        _cookBooks.value = cookBooks
+        _tagsToRecipes.value = tagsToRecipes
+
+        deleteSavedRecipe(context, recipeId)
+    }
+
     //Changes a tag name and updates all recipes with the tag
     fun renameTag(context: Context, oldTag: String, newTag: String) {
         if (oldTag == newTag || newTag.isBlank()) return
@@ -423,6 +458,42 @@ class RecipeRepository {
 
         cookBooks.getOrPut(newCookBook) {mutableListOf()}
 
+        _cookBooks.value = cookBooks
+    }
+
+    fun deleteCookbook(context: Context, bookName: String) {
+        if (bookName == allRecipesName || bookName == toSortName) return
+
+        val recipes = _recipes.value.toMutableMap()
+        val cookBooks = _cookBooks.value
+            .mapValues { it.value.toMutableList() }
+            .toMutableMap()
+
+        cookBooks.remove(bookName)
+
+        val unsortedList = cookBooks.getOrPut(toSortName) { mutableListOf() }
+
+        for ((recipeId, recipe) in recipes) {
+            if (recipe.cookbooks.contains(bookName)) {
+                val updatedCookbooks = recipe.cookbooks.filter { it != bookName }
+                val updatedRecipe = recipe.copy(cookbooks = updatedCookbooks)
+                recipes[recipeId] = updatedRecipe
+
+                if (updatedCookbooks.isEmpty()) {
+                    if (!unsortedList.contains(recipeId)) {
+                        unsortedList.add(recipeId)
+                    }
+                }
+
+                saveRecipe(context, updatedRecipe)
+            }
+        }
+
+        if (unsortedList.isEmpty()) {
+            cookBooks.remove(toSortName)
+        }
+
+        _recipes.value = recipes
         _cookBooks.value = cookBooks
     }
 
@@ -513,6 +584,7 @@ class StyleUtils{
         val smallTitle = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold)
         val backButtonTitle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
         val regularText = TextStyle(fontSize = 16.sp)
+        val tagText = TextStyle(fontSize = 15.sp)
 
         val cardText = TextStyle(color = Color.Black, fontSize = 15.sp, textAlign = TextAlign.Center)
     }

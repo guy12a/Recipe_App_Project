@@ -202,6 +202,12 @@ class RecipeViewModel (
         // update your existing system
         recipeRepository.updateRecipe(context,updated)
     }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    fun deleteRecipe(context: Context) {
+        val current = recipe.value ?: return
+        recipeRepository.deleteRecipe(context, current.id)
+    }
 }
 
 

@@ -106,6 +106,9 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
         newValue != SheetValue.Hidden
     }
 
+    //controls delete recipe alert
+    var openDeleteDialog by remember { mutableStateOf(false) }
+
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -137,6 +140,10 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
                                 ActivityResultContracts.PickVisualMedia.ImageOnly
                             )
                         )
+                        openTopDropDown=false
+                    },
+                    {
+                        openDeleteDialog=true
                         openTopDropDown=false
                     }
                 )
@@ -172,7 +179,7 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
     Column(
         modifier
             .fillMaxSize()
-            .padding(10.dp)
+            .padding(14.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(5.dp))
     {
@@ -198,7 +205,7 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
                         editTag = t})
             }
             Card(shape = RoundedCornerShape(15.dp), modifier = Modifier.clickable(onClick = {openTagSheet = true})){
-                Text("+ Add Tag",Modifier.padding(9.dp,4.dp),fontSize = 18.sp)
+                Text("+ Add Tag",Modifier.padding(9.dp,4.dp), style = StyleUtils.tagText)
             }
         }
 
@@ -325,6 +332,17 @@ fun RecipePageLayout(recipeRepository : RecipeRepository,
                     {openEditBooksSheet=false})
             }
         }
+
+        if(openDeleteDialog){
+            DeleteRecipeAlert(
+                onDismissRequest = { openDeleteDialog = false },
+                onConfirmation = {
+                    openDeleteDialog = false
+                    viewModel.deleteRecipe(context)
+                    navController.popBackStack()
+                }
+            )
+        }
     }
 }
 
@@ -409,7 +427,7 @@ fun EditCookbooksSheet(
                         onBookRemoved(book)
                     }
                 })){
-                    Text(book,Modifier.padding(9.dp,4.dp),fontSize = 18.sp)
+                    Text(book,Modifier.padding(9.dp,4.dp),style = StyleUtils.regularText)
                 }
             }
         }
@@ -422,7 +440,7 @@ fun EditCookbooksSheet(
                 Card(shape = RoundedCornerShape(15.dp),
                     modifier = Modifier.clickable(onClick = { onBookAdded(book) }))
                 {
-                    Text(book,Modifier.padding(9.dp,4.dp),fontSize = 18.sp)
+                    Text(book,Modifier.padding(9.dp,4.dp),style = StyleUtils.regularText)
                 }
             }
         }
@@ -438,7 +456,8 @@ fun TopBarDropDown(
     isExpanded: Boolean,
     onDismiss: () -> Unit,
     onEditCookbooks: () -> Unit,
-    onAddImage: () -> Unit
+    onAddImage: () -> Unit,
+    onDeleteRecipe: () -> Unit
 ){
     DropdownMenu(
         expanded = isExpanded,
@@ -455,6 +474,10 @@ fun TopBarDropDown(
         DropdownMenuItem(
             text = { Text("Add Image") },
             onClick = { onAddImage() }
+        )
+        DropdownMenuItem(
+            text = { Text("Delete Recipe") },
+            onClick = { onDeleteRecipe() }
         )
     }
 }
@@ -699,6 +722,39 @@ fun StageRemoveAlert(
     )
 }
 
+@Composable
+fun DeleteRecipeAlert(
+    onDismissRequest: () -> Unit,
+    onConfirmation: () -> Unit,
+) {
+    AlertDialog(
+        icon = { Icon(painter = painterResource(R.drawable.outline_delete_24), contentDescription = "Delete Recipe")},
+        title = { Text(text = "Delete Recipe") },
+        text = { Text(text = "Are you sure you would like to delete this recipe?") },
+        onDismissRequest = {
+            onDismissRequest()
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirmation()
+                }
+            ) {
+                Text("Confirm")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    onDismissRequest()
+                }
+            ) {
+                Text("Dismiss")
+            }
+        }
+    )
+}
+
 //======================= Tags Editing =======================
 
 @Composable
@@ -755,7 +811,7 @@ fun TagAndMenu(tag: String,
         shape = RoundedCornerShape(15.dp),
         modifier = Modifier.clickable(onClick = { onOpen() })
     ) {
-        Text(tag, Modifier.padding(9.dp, 4.dp), fontSize = 18.sp)
+        Text(tag, Modifier.padding(9.dp, 4.dp), style = StyleUtils.tagText)
         DropdownMenu(
             expanded = isExpanded,
             onDismissRequest = { onDismiss() },
@@ -945,7 +1001,13 @@ fun RecipeDetailsPreview() {
                 //BottomTagSheet(SearchUtils.exampleRec(),tags,{tag -> tags.add(tag)},{})
             //}
 
-            RecipePageLayout(RecipeRepository(),RecipeRepository.exampleRec(),Modifier.padding(innerPadding),navController = rememberNavController(),"Back",{})
+            RecipePageLayout(RecipeRepository(),
+                RecipeRepository.exampleRec(),
+                Modifier.padding(innerPadding),
+                navController = rememberNavController(),
+                "Back",
+                {})
+
         }
     }
 

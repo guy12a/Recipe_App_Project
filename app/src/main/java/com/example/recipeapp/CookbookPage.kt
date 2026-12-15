@@ -2,6 +2,7 @@ package com.example.recipeapp
 
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,6 +45,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -89,8 +92,12 @@ fun CookbookPageLayout(
 ){
     val context = LocalContext.current
 
+    //Recipe book - controls if top bar dropdown is open
+    var openTopDropDownBook by remember { mutableStateOf (false) }
+
     var openAddRecipeDialog by remember { mutableStateOf (false) }
     var openAddBookDialog by remember { mutableStateOf (false) }
+    var openDeleteBookDialog by remember { mutableStateOf (false) }
 
     //controls the editing of recipe name
     var openBulkAddSheet by remember { mutableStateOf (false) }
@@ -98,6 +105,7 @@ fun CookbookPageLayout(
         newValue != SheetValue.Hidden
     })
 
+    //If homepage
     if(name==null){
         LaunchedEffect(RecipeRepository.homeName){
             setTopBarActions({
@@ -106,15 +114,30 @@ fun CookbookPageLayout(
                 }
             })
         }
-    }
+    } //else if its a cookbook
     else{
         LaunchedEffect(name) {
             setTopBarActions({
-                IconButton(onClick = { openBulkAddSheet=true}) {
-                    Icon(
-                        painter = painterResource(R.drawable.baseline_add_24),
-                        contentDescription = "bulk add by tag"
-                    )
+                if (name != RecipeRepository.allRecipesName && name != RecipeRepository.toSortName) {
+                    IconButton(onClick = { openBulkAddSheet=true}) {
+                        Icon(
+                            painter = painterResource(R.drawable.baseline_add_24),
+                            contentDescription = "bulk add by tag"
+                        )
+                    }
+                    Box{
+                        IconButton(onClick = { openTopDropDownBook=true }) {
+                            Icon(painter = painterResource(R.drawable.outline_more_vert_24), contentDescription = "More")
+                        }
+                        TopBarDropDownBook(
+                            openTopDropDownBook,
+                            {openTopDropDownBook=false},
+                            {
+                                openTopDropDownBook=false
+                                openDeleteBookDialog=true
+                            }
+                        )
+                    }
                 }
             })
         }
@@ -125,7 +148,7 @@ fun CookbookPageLayout(
     LazyVerticalGrid(
         GridCells.Adaptive(minSize = 100.dp),
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(10.dp),
+        contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp))
     {
@@ -222,6 +245,17 @@ fun CookbookPageLayout(
                 { openBulkAddSheet=false },
                 { addedTags -> recipeRepository.addToBookByTags(name,addedTags,context) })
         }
+    }
+
+    if(openDeleteBookDialog && name!=null){
+        DeleteCookbookAlert(
+            onDismissRequest = { openDeleteBookDialog = false },
+            onConfirmation = {
+                openDeleteBookDialog = false
+                recipeRepository.deleteCookbook(context, name)
+                navController.popBackStack()
+            }
+        )
     }
 }
 
@@ -427,7 +461,7 @@ fun BulkAddTagSheet(
                 Card(shape = RoundedCornerShape(15.dp), modifier = Modifier.clickable(onClick = {
                     addedTags -= tag
                 })){
-                    Text(tag,Modifier.padding(9.dp,4.dp),fontSize = 18.sp)
+                    Text(tag,Modifier.padding(9.dp,4.dp),style = StyleUtils.tagText)
                 }
             }
         }
@@ -441,11 +475,65 @@ fun BulkAddTagSheet(
                         addedTags += tag
                     }))
                 {
-                    Text(tag,Modifier.padding(9.dp,4.dp),fontSize = 18.sp)
+                    Text(tag,Modifier.padding(9.dp,4.dp),style = StyleUtils.tagText)
                 }
             }
         }
     }
+}
+
+@Composable
+fun TopBarDropDownBook(
+    isExpanded: Boolean,
+    onDismiss: () -> Unit,
+    onDeleteBook: () -> Unit,
+){
+    DropdownMenu(
+        expanded = isExpanded,
+        onDismissRequest = { onDismiss() },
+        shape = RoundedCornerShape(16.dp),
+        tonalElevation = 8.dp,
+        shadowElevation = 8.dp
+    )
+    {
+        DropdownMenuItem(
+            text = { Text("Delete this cookbook") },
+            onClick = { onDeleteBook() }
+        )
+    }
+}
+
+@Composable
+fun DeleteCookbookAlert(
+    onDismissRequest: () -> Unit,
+    onConfirmation: () -> Unit,
+) {
+    AlertDialog(
+        icon = { Icon(painter = painterResource(R.drawable.outline_delete_24), contentDescription = "Delete Cookbook") },
+        title = { Text(text = "Delete Cookbook") },
+        text = { Text(text = "Are you sure you would like to delete this cookbook?") },
+        onDismissRequest = {
+            onDismissRequest()
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirmation()
+                }
+            ) {
+                Text("Confirm")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    onDismissRequest()
+                }
+            ) {
+                Text("Dismiss")
+            }
+        }
+    )
 }
 
 //========================== Recipes and Book Elements ==========================

@@ -86,6 +86,17 @@ fun saveRecipe(context: Context, recipe: AppRecipe) {
     file.writeText(json.encodeToString(AppRecipe.serializer(), recipe))
 }
 
+//Deletes a single recipe from disk
+fun deleteSavedRecipe(context: Context, recipeId: String) {
+    val folder = File(context.filesDir, "app_recipes")
+    if (folder.exists()) {
+        val file = File(folder, "$recipeId.json")
+        if (file.exists()) {
+            file.delete()
+        }
+    }
+}
+
 //Loads recipes from disk (not assets)
 fun loadSavedRecipes(context: Context): List<AppRecipe> {
 
