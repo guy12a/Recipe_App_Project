@@ -2,7 +2,6 @@ package com.example.recipeapp
 
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -67,7 +66,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -75,10 +73,6 @@ import androidx.navigation.compose.rememberNavController
 import coil3.compose.AsyncImage
 import com.example.recipeapp.ui.theme.RecipeAppTheme
 import java.io.File
-
-/* Add options to:
-    Edit cookbook name
-* */
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,6 +91,7 @@ fun CookbookPageLayout(
 
     var openAddRecipeDialog by remember { mutableStateOf (false) }
     var openAddBookDialog by remember { mutableStateOf (false) }
+    var openEditBookNameDialog by remember { mutableStateOf (false) }
     var openDeleteBookDialog by remember { mutableStateOf (false) }
 
     //controls the editing of recipe name
@@ -132,6 +127,10 @@ fun CookbookPageLayout(
                         TopBarDropDownBook(
                             openTopDropDownBook,
                             {openTopDropDownBook=false},
+                            {
+                                openTopDropDownBook=false
+                                openEditBookNameDialog=true
+                            },
                             {
                                 openTopDropDownBook=false
                                 openDeleteBookDialog=true
@@ -255,6 +254,19 @@ fun CookbookPageLayout(
                 recipeRepository.deleteCookbook(context, name)
                 navController.popBackStack()
             }
+        )
+    }
+
+    if(openEditBookNameDialog && name!=null){
+        EditCookbookDialog(
+            currentName = name,
+            onConfirm = { newBookName ->
+                openEditBookNameDialog = false
+                recipeRepository.renameCookbook(context, name, newBookName)
+                navController.popBackStack()
+                navController.navigate(CookbookPageNav(newBookName))
+            },
+            onDismiss = { openEditBookNameDialog = false }
         )
     }
 }
@@ -486,6 +498,7 @@ fun BulkAddTagSheet(
 fun TopBarDropDownBook(
     isExpanded: Boolean,
     onDismiss: () -> Unit,
+    onEditBookName: () -> Unit,
     onDeleteBook: () -> Unit,
 ){
     DropdownMenu(
@@ -497,9 +510,64 @@ fun TopBarDropDownBook(
     )
     {
         DropdownMenuItem(
+            text = { Text("Edit cookbook name") },
+            onClick = { onEditBookName() }
+        )
+        DropdownMenuItem(
             text = { Text("Delete this cookbook") },
             onClick = { onDeleteBook() }
         )
+    }
+}
+
+@Composable
+fun EditCookbookDialog(
+    currentName: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+){
+    val textFieldState = rememberTextFieldState(initialText = currentName)
+    val textFieldInput = textFieldState.text.toString()
+
+    Dialog(onDismissRequest = { onDismiss() }) {
+        Card(
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Column(
+                Modifier.padding(10.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+
+                //Title and cancel button
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Edit Cookbook Name", modifier = Modifier.weight(1f), style = StyleUtils.smallTitle)
+                    Button(onClick = { onDismiss() }) { Text("Cancel") }
+                }
+
+                //Input text
+                Spacer(modifier = Modifier.height(2.dp))
+                OutlinedTextField(
+                    state = textFieldState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    placeholder = { Text("Enter cookbook name") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                //Save button
+                Button(
+                    onClick = {
+                        if (textFieldInput.isNotBlank()) {
+                            onDismiss()
+                            onConfirm(textFieldInput.trim())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = textFieldInput.isNotBlank() && textFieldInput.trim() != currentName
+                ) {
+                    Text("Save")
+                }
+            }
+        }
     }
 }
 

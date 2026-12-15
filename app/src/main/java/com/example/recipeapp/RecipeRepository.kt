@@ -461,6 +461,36 @@ class RecipeRepository {
         _cookBooks.value = cookBooks
     }
 
+    fun renameCookbook(context: Context, oldName: String, newName: String) {
+        if (oldName == newName || newName.isBlank() || oldName == allRecipesName || oldName == toSortName || newName == allRecipesName || newName == toSortName) return
+
+        val recipes = _recipes.value.toMutableMap()
+        val cookBooks = _cookBooks.value
+            .mapValues { it.value.toMutableList() }
+            .toMutableMap()
+
+        val bookRecipes = cookBooks.remove(oldName) ?: mutableListOf()
+        val targetList = cookBooks.getOrPut(newName) { mutableListOf() }
+        for (recId in bookRecipes) {
+            if (!targetList.contains(recId)) {
+                targetList.add(recId)
+            }
+        }
+
+        for ((recipeId, recipe) in recipes) {
+            if (recipe.cookbooks.contains(oldName)) {
+                val updatedCookbooks = recipe.cookbooks.map { if (it == oldName) newName else it }.distinct()
+                val updatedRecipe = recipe.copy(cookbooks = updatedCookbooks)
+                recipes[recipeId] = updatedRecipe
+
+                saveRecipe(context, updatedRecipe)
+            }
+        }
+
+        _recipes.value = recipes
+        _cookBooks.value = cookBooks
+    }
+
     fun deleteCookbook(context: Context, bookName: String) {
         if (bookName == allRecipesName || bookName == toSortName) return
 
